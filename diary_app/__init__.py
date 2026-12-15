@@ -1,0 +1,1 @@
+"""AnotherMe Diary application package."""

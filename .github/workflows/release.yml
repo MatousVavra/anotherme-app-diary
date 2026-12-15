@@ -1,0 +1,43 @@
+# Build and publish the multi-arch Calendar application image on a version tag.
+# The tag must match the version in plugin.json; the index entry is generated from
+# the digest printed in this run's summary (see README).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          # GHCR requires a lowercase reference; the owner name is not lowercase.
+          tags: |
+            ghcr.io/matousvavra/anotherme-app-diary:${{ github.ref_name }}
+            ghcr.io/matousvavra/anotherme-app-diary:latest
+      - name: Report the digest
+        run: |
+          echo "### Published digest" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "ghcr.io/matousvavra/anotherme-app-diary@${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "Add it to anotherme-plugins/plugins.json with scripts/index-entry.py." >> "$GITHUB_STEP_SUMMARY"
