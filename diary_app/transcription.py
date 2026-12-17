@@ -108,7 +108,7 @@ def provider_from_env(core: DiaryCore | None = None) -> TranscriptionProvider:
 
 
 class TranscriptionWorker:
-    """Leases one queued (or expired-lease) job, transcribes it, applies the result once."""
+    """Leases one queued job, transcribes it, applies the result once."""
 
     def __init__(
         self,
@@ -134,6 +134,7 @@ class TranscriptionWorker:
 
     async def start(self) -> None:
         if not self.is_running:
+            await self.repository.recover_leased_jobs(self.clock())
             self._task = asyncio.create_task(self._loop())
 
     async def stop(self) -> None:
@@ -174,11 +175,9 @@ class TranscriptionWorker:
         if audio is None or not audio.exists():
             await self._fail(job, entry, "AUDIO_MISSING")
             return 1
-        # The recording is about to leave the process: claim records it even if the call fails,
-        # because an uncertain outcome may already have been disclosed. The claim also re-checks
-        # privacy in the same statement, so a toggle after the read above still stops the call.
-        if not await self.repository.claim_external_disclosure(entry.id, now):
-            await self.repository.finish_job(job["id"], "cancelled", now)
+        # The claim records disclosure even if the paid call fails. Privacy, this exact lease and
+        # its current revision are decided together; a lost race must not alter the winner's state.
+        if not await self.repository.claim_external_disclosure(entry.id, now, job=job):
             return 1
         try:
             result = await self.provider.transcribe(audio, str(job["model"]))

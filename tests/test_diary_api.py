@@ -117,6 +117,33 @@ async def test_upload_respects_the_size_limit(diary_factory) -> None:
     assert response.status_code == 413
 
 
+async def test_upload_accepts_the_exact_default_size_limit(diary: Diary) -> None:
+    audio = wav_bytes()
+    audio += b"\x00" * (25 * 1024 * 1024 - len(audio))
+    response = await diary.client.post(
+        "/api/v1/entries",
+        data={"title": "Exact limit"},
+        files={"audio": ("note.wav", audio, "audio/wav")},
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["source"]["bytes"] == 25 * 1024 * 1024
+
+
+async def test_upload_rejects_one_byte_over_the_default_size_limit(diary: Diary) -> None:
+    audio = wav_bytes()
+    audio += b"\x00" * (25 * 1024 * 1024 + 1 - len(audio))
+    response = await diary.client.post(
+        "/api/v1/entries",
+        data={"title": "One byte too big"},
+        files={"audio": ("note.wav", audio, "audio/wav")},
+    )
+    assert response.status_code == 413, response.text
+    assert response.json()["detail"]["code"] == "AUDIO_TOO_LARGE"
+    jobs = await diary.db.fetch_all("SELECT COUNT(*) AS n FROM transcription_jobs")
+    assert jobs[0]["n"] == 0
+    assert diary.transcriber.calls == []
+
+
 async def test_entry_needs_audio_or_transcript(client: AsyncClient) -> None:
     response = await client.post("/api/v1/entries", data={"title": "Empty"})
     assert response.status_code == 422
@@ -198,6 +225,169 @@ async def test_transcription_job_runs_once(diary: Diary) -> None:
     assert len(revisions["items"]) == 1
 
 
+async def test_transcript_edit_cancels_a_queued_transcription(diary: Diary) -> None:
+    entry = await create_audio(diary.client)
+    queued = await diary.client.post(
+        f"/api/v1/entries/{entry['id']}/retranscribe", json={"model": "model-a"}
+    )
+    assert queued.status_code == 202
+    edited = await diary.client.post(
+        f"/api/v1/entries/{entry['id']}/transcript", json={"text": "Corrected words"}
+    )
+    assert edited.status_code == 200
+
+    processed = await diary.worker.run_once()
+
+    job = await diary.db.fetch_one(
+        "SELECT state FROM transcription_jobs WHERE entry_id = ?", (entry["id"],)
+    )
+    updated = (await diary.client.get(f"/api/v1/entries/{entry['id']}")).json()
+    assert updated["transcript"] == "Corrected words"
+    assert updated["transcript_revision"] == 1
+    assert (processed, job["state"], diary.transcriber.calls) == (0, "cancelled", [])
+
+
+async def test_new_transcription_model_cancels_a_queued_job(diary: Diary) -> None:
+    entry = await create_audio(diary.client)
+    for model in ("model-a", "model-b"):
+        queued = await diary.client.post(
+            f"/api/v1/entries/{entry['id']}/retranscribe", json={"model": model}
+        )
+        assert queued.status_code == 202
+
+    processed = [await diary.worker.run_once(), await diary.worker.run_once()]
+
+    assert [model for _path, model in diary.transcriber.calls] == ["model-b"]
+    jobs = await diary.db.fetch_all(
+        "SELECT model, revision, state FROM transcription_jobs "
+        "WHERE entry_id = ? ORDER BY model",
+        (entry["id"],),
+    )
+    assert [(row["model"], row["revision"], row["state"]) for row in jobs] == [
+        ("model-a", 1, "cancelled"),
+        ("model-b", 1, "done"),
+    ]
+    assert processed == [1, 0]
+    updated = (await diary.client.get(f"/api/v1/entries/{entry['id']}")).json()
+    assert updated["transcript"] == "Transcribed words"
+    assert updated["transcript_revision"] == 1
+    assert updated["transcription_model"] == "model-b"
+    revisions = (
+        await diary.client.get(f"/api/v1/entries/{entry['id']}/revisions")
+    ).json()["items"]
+    assert [(item["text"], item["model"]) for item in revisions] == [
+        ("Transcribed words", "model-b")
+    ]
+
+
+async def test_requeued_model_cancels_a_queued_replacement(diary: Diary) -> None:
+    entry = await create_audio(diary.client)
+    for model in ("model-a", "model-b", "model-a"):
+        queued = await diary.client.post(
+            f"/api/v1/entries/{entry['id']}/retranscribe", json={"model": model}
+        )
+        assert queued.status_code == 202
+
+    processed = [await diary.worker.run_once(), await diary.worker.run_once()]
+
+    assert [model for _path, model in diary.transcriber.calls] == ["model-a"]
+    jobs = await diary.db.fetch_all(
+        "SELECT model, revision, state, attempts FROM transcription_jobs "
+        "WHERE entry_id = ? ORDER BY model",
+        (entry["id"],),
+    )
+    assert [
+        (row["model"], row["revision"], row["state"], row["attempts"])
+        for row in jobs
+    ] == [("model-a", 1, "done", 2), ("model-b", 1, "cancelled", 0)]
+    assert processed == [1, 0]
+    updated = (await diary.client.get(f"/api/v1/entries/{entry['id']}")).json()
+    assert updated["transcript_revision"] == 1
+    assert updated["transcription_model"] == "model-a"
+
+
+async def test_transcript_edit_after_lease_never_reaches_the_provider(
+    diary: Diary, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry = await create_audio(diary.client)
+    queued = await diary.client.post(
+        f"/api/v1/entries/{entry['id']}/retranscribe", json={"model": "model-a"}
+    )
+    assert queued.status_code == 202
+    original = diary.worker.repository.lease_next_job
+
+    async def lease_then_edit(**kwargs):
+        job = await original(**kwargs)
+        if job is not None:
+            edited = await diary.client.post(
+                f"/api/v1/entries/{entry['id']}/transcript",
+                json={"text": "Corrected after lease"},
+            )
+            assert edited.status_code == 200
+        return job
+
+    monkeypatch.setattr(diary.worker.repository, "lease_next_job", lease_then_edit)
+
+    assert await diary.worker.run_once() == 1
+
+    job = await diary.db.fetch_one(
+        "SELECT state FROM transcription_jobs WHERE entry_id = ?", (entry["id"],)
+    )
+    updated = (await diary.client.get(f"/api/v1/entries/{entry['id']}")).json()
+    assert diary.transcriber.calls == []
+    assert job["state"] == "cancelled"
+    assert updated["transcript"] == "Corrected after lease"
+    assert updated["last_external_disclosure_at"] is None
+
+
+async def test_model_replacement_after_lease_preserves_the_requeued_job(
+    diary: Diary, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entry = await create_audio(diary.client)
+    queued = await diary.client.post(
+        f"/api/v1/entries/{entry['id']}/retranscribe", json={"model": "model-a"}
+    )
+    assert queued.status_code == 202
+    original = diary.worker.repository.lease_next_job
+    raced = False
+
+    async def lease_then_replace(**kwargs):
+        nonlocal raced
+        job = await original(**kwargs)
+        if job is not None and not raced:
+            raced = True
+            # B supersedes the leased A; asking for A again requeues that same cancelled row.
+            for model in ("model-b", "model-a"):
+                replaced = await diary.client.post(
+                    f"/api/v1/entries/{entry['id']}/retranscribe", json={"model": model}
+                )
+                assert replaced.status_code == 202
+        return job
+
+    monkeypatch.setattr(diary.worker.repository, "lease_next_job", lease_then_replace)
+
+    assert await diary.worker.run_once() == 1
+
+    jobs = await diary.db.fetch_all(
+        "SELECT model, state, attempts FROM transcription_jobs "
+        "WHERE entry_id = ? ORDER BY model",
+        (entry["id"],),
+    )
+    assert diary.transcriber.calls == []
+    assert [(row["model"], row["state"], row["attempts"]) for row in jobs] == [
+        ("model-a", "queued", 2),
+        ("model-b", "cancelled", 0),
+    ]
+
+    # The preserved A lease request is still valid and may run once, without another replacement.
+    assert await diary.worker.run_once() == 1
+    assert [model for _path, model in diary.transcriber.calls] == ["model-a"]
+    job = await diary.db.fetch_one(
+        "SELECT state, attempts FROM transcription_jobs WHERE model = 'model-a'"
+    )
+    assert (job["state"], job["attempts"]) == ("done", 3)
+
+
 async def test_a_cancelled_transcription_job_is_requeued(diary: Diary) -> None:
     """A job cancelled by a privacy toggle must run again once the entry is public again."""
     entry = await create_audio(diary.client)
@@ -252,17 +442,53 @@ async def test_audio_is_discarded_after_transcription_when_not_retained(
     assert not stored.exists()
 
 
-async def test_expired_lease_is_recovered_after_restart(diary: Diary) -> None:
+@pytest.mark.parametrize(
+    "lease_expires_at",
+    ["2000-01-01T00:00:00+00:00", "2999-01-01T00:00:00+00:00"],
+    ids=["expired", "not-yet-expired"],
+)
+async def test_start_recovers_surviving_leases_without_provider_retry(
+    diary: Diary, lease_expires_at: str
+) -> None:
     entry = await create_audio(diary.client)
     await diary.client.post(f"/api/v1/entries/{entry['id']}/retranscribe")
     await diary.db.execute(
         "UPDATE transcription_jobs SET state = 'leased', attempts = 1, "
-        "lease_expires_at = '2000-01-01T00:00:00+00:00'"
+        "lease_expires_at = ? WHERE entry_id = ?",
+        (lease_expires_at, entry["id"]),
     )
+
+    await diary.worker.start()
+    await diary.worker.stop()
+    processed = await diary.worker.run_once()
+
+    job = await diary.db.fetch_one(
+        "SELECT * FROM transcription_jobs WHERE entry_id = ?", (entry["id"],)
+    )
+    updated = (await diary.client.get(f"/api/v1/entries/{entry['id']}")).json()
+    assert diary.transcriber.calls == []
+    assert processed == 0
+    assert job["state"] == "failed"
+    assert job["error_code"] == "TRANSCRIPTION_OUTCOME_UNKNOWN"
+    assert job["attempts"] == 1
+    assert job["lease_expires_at"] is None
+    assert updated["processing_state"] == "failed"
+    assert updated["error_code"] == "TRANSCRIPTION_OUTCOME_UNKNOWN"
+
+    retried = await diary.client.post(f"/api/v1/entries/{entry['id']}/retry")
+    assert retried.status_code == 202
+    assert retried.json()["state"] == "queued"
+    job = await diary.db.fetch_one(
+        "SELECT * FROM transcription_jobs WHERE entry_id = ?", (entry["id"],)
+    )
+    assert job["state"] == "queued"
+    assert job["attempts"] == 2
+    assert diary.transcriber.calls == []
 
     assert await diary.worker.run_once() == 1
     updated = (await diary.client.get(f"/api/v1/entries/{entry['id']}")).json()
     assert updated["processing_state"] == "ready"
+    assert len(diary.transcriber.calls) == 1
 
 
 async def test_failed_transcription_is_visible_and_retryable(diary: Diary) -> None:
@@ -347,7 +573,7 @@ async def test_disclosure_stamp_does_not_revert_a_later_edit(diary: Diary) -> No
         f"/api/v1/entries/{entry['id']}/transcript", json={"text": "Edited later"}
     )
 
-    # The worker stamps the disclosure from the entry it read before the edit.
+    # Other disclosure flows still update only disclosure fields from an earlier entry read.
     claimed = await repository.claim_external_disclosure(stale.id, datetime.now(UTC))
     assert claimed is True
 
@@ -370,19 +596,22 @@ async def test_a_failed_transcription_still_records_the_disclosure(
 
 
 async def test_a_discarded_transcription_result_leaves_a_truthful_state(
-    diary: Diary,
+    diary: Diary, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     entry = await create_audio(diary.client)
     await diary.client.post(f"/api/v1/entries/{entry['id']}/retranscribe")
-    # The transcript moves on while the job is still queued: its result is now stale.
-    await diary.client.post(
-        f"/api/v1/entries/{entry['id']}/transcript", json={"text": "Corrected words"}
-    )
-    await diary.db.execute(
-        "UPDATE diary_entries SET processing_state = 'queued' WHERE id = ?",
-        (entry["id"],),
-    )
+    original = diary.transcriber.transcribe
 
+    async def edit_while_transcribing(audio_path, model):
+        # An edit can win after the lease and provider call: the worker must not store stale text.
+        response = await diary.client.post(
+            f"/api/v1/entries/{entry['id']}/transcript",
+            json={"text": "Corrected words"},
+        )
+        assert response.status_code == 200
+        return await original(audio_path, model)
+
+    monkeypatch.setattr(diary.transcriber, "transcribe", edit_while_transcribing)
     assert await diary.worker.run_once() == 1
 
     updated = (await diary.client.get(f"/api/v1/entries/{entry['id']}")).json()

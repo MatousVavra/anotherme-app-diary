@@ -82,7 +82,7 @@ def create_diary_mcp(service: DiaryService) -> FastMCP:
             raise DiaryError(
                 403, "PRIVATE_ONLY", "MCP can only make an entry private"
             )
-        entry = await service.get_entry(UUID(entry_id))
+        entry = await service.get_public_entry(UUID(entry_id))
         result = await service.set_privacy(entry.id, PrivacyUpdate(private=True))
         return dump_json({"entry": _public(result["entry"]), "warning": result["warning"]})
 

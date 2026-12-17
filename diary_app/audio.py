@@ -14,7 +14,7 @@ from uuid import uuid4
 
 from fastapi import UploadFile
 
-MAX_AUDIO_BYTES = 100 * 1024 * 1024
+MAX_AUDIO_BYTES = 25 * 1024 * 1024
 _CHUNK = 1024 * 1024
 
 #: mime -> (extension, predicate over the first bytes)

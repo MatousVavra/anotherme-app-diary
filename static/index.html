@@ -7,55 +7,227 @@
     <link rel="stylesheet" href="app.css" />
   </head>
   <body>
-    <header class="top">
-      <h1>Diary</h1>
-      <nav aria-label="Views" class="views">
-        <button type="button" data-view="entries" aria-pressed="true">Entries</button>
-        <button type="button" data-view="private" aria-pressed="false">Private area</button>
-      </nav>
-      <form id="search-form" role="search" class="search">
-        <label class="visually-hidden" for="search">Search</label>
-        <input id="search" type="search" autocomplete="off" placeholder="Search" />
-        <button type="submit">Search</button>
-      </form>
-    </header>
+    <div class="app-shell">
+      <header class="top">
+        <button
+          type="button"
+          id="history-toggle"
+          class="icon-button"
+          aria-label="History"
+          aria-controls="history-screen"
+          aria-expanded="false"
+        >
+          <svg id="icon-history" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+            <path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+          <svg id="icon-back" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" hidden>
+            <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+        <h1>Diary</h1>
+        <button
+          type="button"
+          id="open-more"
+          class="icon-button"
+          aria-label="Settings and more"
+          aria-haspopup="dialog"
+          aria-controls="more-dialog"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+            <circle cx="5" cy="12" r="1.5" fill="currentColor" />
+            <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+            <circle cx="19" cy="12" r="1.5" fill="currentColor" />
+          </svg>
+        </button>
+      </header>
 
-    <main>
-      <section id="capture" aria-label="Capture">
-        <button type="button" id="new-entry" class="primary">New entry</button>
-        <button type="button" id="record-entry">Record audio</button>
-      </section>
+      <main>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
 
-      <p id="private-notice" class="notice" hidden>
-        This is the explicit private area. Private entries are excluded from ordinary
-        search and never sent to external services.
-      </p>
-      <p id="status" role="status" aria-live="polite"></p>
-      <section id="view" aria-label="Entries"></section>
-      <button type="button" id="load-more" hidden>Load more</button>
-    </main>
+        <section id="capture" aria-label="Capture">
+          <div class="habit" id="habit">
+            <span id="streak" class="streak"></span>
+            <span class="habit-sep" aria-hidden="true">·</span>
+            <span id="today-status"></span>
+          </div>
+
+          <p id="private-banner" class="private-banner" hidden>
+            New entries will be private and never sent to external services.
+          </p>
+
+          <div class="date-row">
+            <button
+              type="button"
+              id="entry-date"
+              class="date-chip"
+              aria-expanded="false"
+              aria-controls="date-editor"
+            >
+              <span id="entry-date-label">Today</span>
+            </button>
+            <div id="date-editor" class="date-editor" hidden>
+              <label class="visually-hidden" for="record-date">Backdate entry</label>
+              <input id="record-date" type="date" />
+            </div>
+          </div>
+
+          <div class="mic-area">
+            <button
+              type="button"
+              id="record-button"
+              class="mic-button"
+              aria-label="Record voice note: hold to record and release to stop, or tap to start and tap again to stop"
+              aria-pressed="false"
+            >
+              <svg class="mic-glyph" viewBox="0 0 24 24" width="34" height="34" aria-hidden="true" focusable="false">
+                <rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" />
+                <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+              <svg class="stop-glyph" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" focusable="false">
+                <rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" />
+              </svg>
+            </button>
+            <p id="record-timer" class="record-timer" hidden>0:00</p>
+            <p class="mic-hint">Hold to record, release to stop — or tap to start and tap again to stop</p>
+          </div>
+
+          <form id="compose-form" class="composer">
+            <button type="button" id="attach-button" class="icon-button" aria-label="Add files and pictures">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+            </button>
+            <input
+              id="attachments"
+              type="file"
+              multiple
+              class="visually-hidden"
+              tabindex="-1"
+              aria-hidden="true"
+            />
+            <label class="visually-hidden" for="note-text">Write an entry</label>
+            <textarea id="note-text" rows="1" placeholder="Write a note…"></textarea>
+            <button type="submit" id="send-note" class="icon-button send-button" aria-label="Send">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+                <path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </form>
+          <ul id="attachment-list" class="attachments" aria-label="Attachments" hidden></ul>
+        </section>
+
+        <section id="history-screen" class="history" aria-labelledby="history-title" hidden>
+          <div class="history-head">
+            <h2 id="history-title">History</h2>
+            <button type="button" id="clear-query" class="text-button" hidden>Clear search</button>
+          </div>
+          <p id="private-notice" class="notice" hidden>
+            This is the explicit private area. Private entries are excluded from ordinary search and
+            never sent to external services.
+          </p>
+          <p id="query-note" class="query-note" hidden></p>
+          <p id="history-count" class="history-count"></p>
+          <div id="view" class="entry-list"></div>
+          <button type="button" id="load-more" hidden>Load more</button>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="more-dialog" aria-labelledby="more-title">
+      <div class="sheet">
+        <header class="sheet-head">
+          <h2 id="more-title">Settings and more</h2>
+          <button type="button" id="close-more" class="icon-button" aria-label="Close settings and more">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+              <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+          </button>
+        </header>
+
+        <section class="more-section" aria-labelledby="more-history-title">
+          <h3 id="more-history-title">History</h3>
+          <div class="segmented" role="group" aria-label="Choose history view">
+            <button type="button" id="view-entries" aria-pressed="true">Entries</button>
+            <button type="button" id="view-private" aria-pressed="false">Private area</button>
+          </div>
+        </section>
+
+        <section class="more-section" aria-labelledby="more-search-title">
+          <h3 id="more-search-title">Search</h3>
+          <form id="search-form" role="search" class="search-form">
+            <label class="visually-hidden" for="search">Search</label>
+            <input id="search" type="search" autocomplete="off" placeholder="Search entries" />
+            <button type="submit">Search</button>
+          </form>
+        </section>
+
+        <section class="more-section" aria-labelledby="more-capture-title">
+          <h3 id="more-capture-title">Capture</h3>
+          <label class="check-line">
+            <input id="new-private" type="checkbox" />
+            New entries are private (never sent to external services)
+          </label>
+        </section>
+
+        <section class="more-section" aria-labelledby="more-export-title">
+          <h3 id="more-export-title">Export</h3>
+          <p class="links">
+            <a href="api/v1/export.json" download>Export JSON</a>
+            <a href="api/v1/export.txt" download>Export plain text (no private entries)</a>
+          </p>
+        </section>
+      </div>
+    </dialog>
 
     <dialog id="entry-dialog" aria-labelledby="entry-title">
       <form id="entry-form">
-        <h2 id="entry-title">New entry</h2>
-        <input type="hidden" id="entry-id" />
+        <header class="sheet-head">
+          <h2 id="entry-title">Edit entry</h2>
+          <button type="button" id="close-dialog" class="icon-button" aria-label="Close">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+              <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+          </button>
+        </header>
         <p id="entry-status" role="alert" tabindex="-1"></p>
 
-        <div id="audio-field">
-          <label for="audio">Audio file (WAV, MP3, OGG, WebM, M4A)</label>
-          <input id="audio" type="file" accept="audio/*" />
+        <div class="segmented content-switch" role="group" aria-labelledby="content-switch-label">
+          <span id="content-switch-label" class="visually-hidden">Entry content</span>
+          <button type="button" id="tab-summary" aria-pressed="false" disabled title="Summary is not available yet">
+            Summary
+          </button>
+          <button type="button" id="tab-transcript" aria-pressed="true">Raw transcript</button>
+          <button type="button" id="tab-voice" aria-pressed="false">Voice</button>
         </div>
 
-        <label>
-          <input id="audio-retained" type="checkbox" checked /> Keep the audio after transcription
-        </label>
+        <p id="entry-empty" class="entry-empty" hidden>
+          <span id="entry-empty-text">No transcript or voice recording yet.</span>
+          <button type="button" id="add-transcript">Add transcript</button>
+        </p>
 
-        <label for="transcript">Transcript</label>
-        <textarea id="transcript" rows="4"></textarea>
+        <section id="panel-summary" class="panel" aria-label="Summary" hidden>
+          <p class="muted">Summary is not available yet.</p>
+        </section>
 
-        <label id="private-field">
-          <input id="private" type="checkbox" /> Private (never sent to external services)
-        </label>
+        <section id="panel-transcript" class="panel" aria-label="Raw transcript">
+          <label for="transcript">Transcript</label>
+          <textarea id="transcript" rows="5"></textarea>
+          <details id="history" hidden>
+            <summary>Transcript history</summary>
+            <ol id="revisions"></ol>
+          </details>
+        </section>
+
+        <section id="panel-voice" class="panel" aria-label="Voice" hidden>
+          <p id="voice-empty" class="muted">No voice recording for this entry.</p>
+          <audio id="entry-audio" controls hidden aria-label="Entry audio"></audio>
+          <div class="row" id="voice-actions" hidden>
+            <button type="button" id="retranscribe" hidden>Queue transcription</button>
+            <button type="button" id="retry" hidden>Retry failed</button>
+          </div>
+        </section>
+
+        <p id="disclosure-warning" class="warning" hidden></p>
 
         <details id="entry-details">
           <summary>Details</summary>
@@ -71,15 +243,10 @@
               <input id="timezone" value="UTC" />
             </div>
           </div>
-        </details>
-
-        <audio id="entry-audio" controls hidden></audio>
-
-        <p id="disclosure-warning" class="warning" hidden></p>
-
-        <details id="history" hidden>
-          <summary>Transcript history</summary>
-          <ol id="revisions"></ol>
+          <label class="check-line">
+            <input id="audio-retained" type="checkbox" checked />
+            Keep the audio after transcription
+          </label>
         </details>
 
         <section id="extractions" hidden aria-labelledby="extractions-title">
@@ -92,23 +259,12 @@
         </section>
 
         <menu class="actions" id="entry-actions">
-          <button type="submit" id="save-entry" class="primary">Save</button>
-          <button type="button" id="retranscribe" hidden>Queue transcription</button>
-          <button type="button" id="retry" hidden>Retry failed</button>
-          <button type="button" id="toggle-private" hidden>Make private</button>
-          <button type="button" id="close-dialog">Close</button>
           <button type="button" id="delete-entry" hidden>Delete</button>
+          <button type="button" id="toggle-private" hidden>Make private</button>
+          <button type="submit" id="save-entry" class="primary">Save</button>
         </menu>
       </form>
     </dialog>
-
-    <section id="transfer" aria-labelledby="transfer-title">
-      <h2 id="transfer-title">Export</h2>
-      <p>
-        <a href="api/v1/export.json" download>Export JSON</a>
-        <a href="api/v1/export.txt" download>Export plain text (no private entries)</a>
-      </p>
-    </section>
 
     <script src="app.js" defer></script>
   </body>

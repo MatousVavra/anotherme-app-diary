@@ -370,13 +370,32 @@ class DiaryRepository:
         )
         return cursor.rowcount
 
+    async def recover_leased_jobs(
+        self, now: datetime, code: str = "TRANSCRIPTION_OUTCOME_UNKNOWN"
+    ) -> int:
+        """Fail every previous worker's lease without repeating uncertain provider work."""
+        timestamp = _iso(now)
+        async with self.db.transaction() as connection:
+            await connection.execute(
+                "UPDATE diary_entries SET processing_state = 'failed', error_code = ?, "
+                "updated_at = ? WHERE id IN "
+                "(SELECT entry_id FROM transcription_jobs WHERE state = 'leased')",
+                (code, timestamp),
+            )
+            cursor = await connection.execute(
+                "UPDATE transcription_jobs SET state = 'failed', lease_expires_at = NULL, "
+                "error_code = ?, updated_at = ? WHERE state = 'leased'",
+                (code, timestamp),
+            )
+            recovered = cursor.rowcount
+            await cursor.close()
+            return recovered
+
     async def lease_next_job(self, *, now: datetime, lease_seconds: int) -> Any:
         async with self.db.transaction() as connection:
             cursor = await connection.execute(
-                "SELECT * FROM transcription_jobs "
-                "WHERE state = 'queued' OR (state = 'leased' AND lease_expires_at < ?) "
-                "ORDER BY created_at, id LIMIT 1",
-                (_iso(now),),
+                "SELECT * FROM transcription_jobs WHERE state = 'queued' "
+                "ORDER BY created_at, id LIMIT 1"
             )
             job = await cursor.fetchone()
             await cursor.close()
@@ -411,16 +430,24 @@ class DiaryRepository:
             (code, _iso(now), str(entry_id)),
         )
 
-    async def claim_external_disclosure(self, entry_id: UUID, now: datetime) -> bool:
-        """Stamp the disclosure only while the entry is not private; one statement decides both.
-
-        False means a privacy change won the race after the caller's last read, so nothing may
-        leave the process.
-        """
+    async def claim_external_disclosure(
+        self, entry_id: UUID, now: datetime, *, job: Any | None = None
+    ) -> bool:
+        """Atomically recheck privacy and, for transcription, the leased job's current revision."""
+        job_gate = ""
+        params: tuple[Any, ...] = (_iso(now), _iso(now), str(entry_id))
+        if job is not None:
+            job_gate = (
+                " AND EXISTS (SELECT 1 FROM transcription_jobs AS claimed_job "
+                "WHERE claimed_job.id = ? AND claimed_job.entry_id = diary_entries.id "
+                "AND claimed_job.state = 'leased' AND claimed_job.revision = ? "
+                "AND claimed_job.revision = diary_entries.transcript_revision + 1)"
+            )
+            params += (str(job["id"]), int(job["revision"]))
         cursor = await self.db.execute(
             "UPDATE diary_entries SET last_external_disclosure_at = ?, updated_at = ? "
-            "WHERE id = ? AND is_private = 0",
-            (_iso(now), _iso(now), str(entry_id)),
+            "WHERE id = ? AND is_private = 0" + job_gate,
+            params,
         )
         return cursor.rowcount == 1
 

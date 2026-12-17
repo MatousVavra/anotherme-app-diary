@@ -360,6 +360,7 @@ class DiaryService:
                 # The entry is gone; raising here rolls the transaction back before the revision
                 # insert can violate its foreign key.
                 raise DiaryError(404, "NOT_FOUND", "Entry not found")
+            await self.repository.cancel_jobs_for_entry(entry.id, now)
             await self.repository.insert_revision(
                 TranscriptRevision(
                     id=uuid4(),
@@ -400,20 +401,23 @@ class DiaryService:
         if existing is not None:
             if existing["state"] in {"failed", "cancelled"}:
                 now = self.clock()
-                await self.repository.requeue_job(existing["id"], now)
-                await self.repository.update_fields(
-                    entry.id,
-                    {
-                        "processing_state": "queued",
-                        "error_code": None,
-                        "updated_at": now,
-                    },
-                )
+                async with self.repository.db.transaction():
+                    await self.repository.cancel_jobs_for_entry(entry.id, now)
+                    await self.repository.requeue_job(existing["id"], now)
+                    await self.repository.update_fields(
+                        entry.id,
+                        {
+                            "processing_state": "queued",
+                            "error_code": None,
+                            "updated_at": now,
+                        },
+                    )
                 return {"job_key": job_key, "state": "queued"}
             return {"job_key": job_key, "state": existing["state"]}
         now = self.clock()
         try:
             async with self.repository.db.transaction():
+                await self.repository.cancel_jobs_for_entry(entry.id, now)
                 await self.repository.insert_job(
                     entry_id=entry.id,
                     revision=revision,

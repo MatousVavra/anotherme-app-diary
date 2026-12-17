@@ -69,15 +69,41 @@ is Core's run id/status; the app never claims a Calendar or Contacts change unti
 tool result says so. The extraction model is `DIARY_EXTRACTION_MODEL`; without it
 extraction is explicitly unavailable.
 
-Uploads are capped at 100 MiB by the app, sniffed by real audio headers (an extension is
+Uploads are capped at 25 MiB by the app, sniffed by real audio headers (an extension is
 not evidence), and stored under a SHA-256-derived name - the uploaded filename never
 chooses a path. Core's authenticated proxy bounds request bodies at 128 MiB, above this
-app's limit, so the 100 MiB app bound is what applies to browser uploads; the proxy bound
+app's limit, so the 25 MiB app bound is what applies to browser uploads; the proxy bound
 is defense in depth. Audio is kept by default; deleting it
 is an explicit PATCH.
 
 
 The web shell is served same-origin behind Core's authenticated proxy. Core requires CSRF protection on mutating requests, so the shell reads the session's CSRF token from Core's `GET /api/v1/auth/session` (same origin, derived from the `/apps/<id>/` prefix) and sends it as `X-CSRF-Token`.
+
+## Web UI
+
+The main screen is voice-first capture (2026-12-17 redesign):
+
+- Big mic button: hold to record / release to stop, or tap to start and tap again to stop
+  (keyboard Enter/Space toggles). Recorded audio uploads through the existing multipart entry
+  endpoint; transcription still requires the explicit "Queue transcription" action in the entry
+  sheet.
+- Date chip: shows Today and is muted until clicked; choosing a past date backdates the next
+  entry, then resets to Today.
+- Bottom composer: `+` picks files/pictures, the text field accepts a written note, Send creates
+  the entry. Only one audio file is currently accepted by the backend; other attachments show a
+  clear not-supported message.
+- Habit line: client-side daily streak and Today done/not-yet status from ordinary entries.
+- History (top-left) lists entries and opens the entry sheet with Summary / Raw transcript / Voice
+  (disabled when absent), plus editing, revisions, transcription retry/queue, privacy,
+  extraction/handoff and delete. "Settings and more" (top-right) holds Entries/Private area,
+  search, the new-entry-private toggle and exports.
+
+Coverage and gaps from the redesign: existing features moved off the main screen (history,
+search, private area, export, entry editing/revisions, transcription actions,
+extraction/handoff, delete) remain behind History, Settings and more, and the entry sheet.
+Represented in the main UI but not implemented yet: pictures and arbitrary files (audio only is
+accepted), Summary (disabled), persisted streaks/reminders (the streak is client-side), multiple
+attachments per entry and automatic transcription after recording.
 
 ## Backups
 

@@ -182,6 +182,25 @@ async def test_set_private_tool_can_only_make_private(tmp_path: Path) -> None:
         assert stored["is_private"] is True
 
 
+async def test_set_private_twice_hides_private_entry(tmp_path: Path) -> None:
+    async with running_app(tmp_path) as (app, client, _db):
+        entry = await create_manual(client, "repeated privacy transcript")
+        made_private = await call(
+            app, "diary_set_private", {"entry_id": entry["id"], "private": True}
+        )
+        assert made_private["entry"]["is_private"] is True
+
+        repeated = await call_raw(
+            app, "diary_set_private", {"entry_id": entry["id"], "private": True}
+        )
+        content = json.dumps([item.text for item in repeated.content])
+        assert repeated.isError is True, content
+        assert "Entry not found" in content
+        assert entry["transcript"] not in content
+        assert "transcript" not in content
+        assert "is_private" not in content
+
+
 async def test_propose_extraction_refuses_private_entries(tmp_path: Path) -> None:
     async with running_app(tmp_path) as (app, client, _db):
         entry = await create_manual(client, private="true")
@@ -213,11 +232,14 @@ async def test_static_ui_shell_has_extraction_handoff_and_audio(tmp_path: Path) 
 
     assert page.status_code == 200
     for marker in (
+        'id="record-button"',
+        'id="compose-form"',
+        'id="note-text"',
+        'id="tab-summary"',
         'id="extraction-list"',
         'id="extract-entry"',
         'id="handoff-accepted"',
         'id="entry-audio"',
-        'id="private"',
     ):
         assert marker in page.text, marker
     assert script.status_code == 200 and "textContent" in script.text
