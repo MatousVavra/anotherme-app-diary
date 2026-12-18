@@ -1,6 +1,6 @@
 {
   "id": "io.anotherme.diary",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "title": "Diary",
   "description": "Voice and written diary with private-first quarantine, editable transcript history, source-linked extraction and explicit Core chat handoff.",
   "source_repository": "https://github.com/MatousVavra/anotherme-app-diary",
