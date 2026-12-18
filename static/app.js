@@ -151,9 +151,11 @@ async function refreshHabit() {
       if (!Number.isNaN(recorded.getTime())) days.add(localDayKey(recorded));
     }
     const { count, todayDone } = computeStreak(days);
+    byId("habit").classList.toggle("is-done", todayDone);
     byId("streak").textContent = count > 0 ? `${count}-day streak` : "Start a streak today";
     byId("today-status").textContent = todayDone ? "Today: done" : "Today: not yet";
   } catch {
+    byId("habit").classList.remove("is-done");
     byId("streak").textContent = "Streak unavailable";
     byId("today-status").textContent = "Today: —";
   }

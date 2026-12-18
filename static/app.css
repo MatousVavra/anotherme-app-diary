@@ -231,13 +231,34 @@ textarea::placeholder {
 .habit {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: center;
   gap: var(--space-2);
   color: var(--color-ink-muted);
-  font-family: var(--font-mono);
-  font-size: var(--text-small);
-  letter-spacing: 0.04em;
+  font-size: 0.8125rem;
+}
+
+.habit-flame {
+  display: inline-flex;
+  color: var(--color-ink-faint);
+}
+
+.habit-flame svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.habit.is-done .habit-flame {
+  color: var(--color-ink);
+}
+
+.habit.is-done .habit-flame svg {
+  fill: currentColor;
 }
 
 .habit .streak {
@@ -269,18 +290,21 @@ textarea::placeholder {
 }
 
 .date-chip {
-  padding: var(--space-1) var(--space-3);
-  border: 1px dashed var(--color-line-strong);
-  border-radius: 999px;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-bottom: 1px solid var(--color-line-strong);
+  border-radius: 0;
   color: var(--color-ink-faint);
-  font-family: var(--font-mono);
   font-size: var(--text-small);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
+}
+
+.date-chip:hover:not(:disabled) {
+  border-bottom-color: var(--color-accent);
 }
 
 .date-chip.is-active {
-  border-style: solid;
-  border-color: var(--color-accent);
+  border-bottom-color: var(--color-accent);
   color: var(--color-ink);
 }
 
@@ -343,10 +367,11 @@ textarea::placeholder {
 }
 
 .mic-hint {
-  max-width: 22rem;
+  max-width: 24rem;
   margin: 0;
   color: var(--color-ink-muted);
-  font-size: var(--text-small);
+  font-size: 0.7rem;
+  line-height: 1.4;
   text-align: center;
 }
 
@@ -529,9 +554,12 @@ textarea::placeholder {
 }
 
 .entry-voice {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
+  display: inline-grid;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 50%;
   color: var(--color-ink);
 }
 
@@ -871,6 +899,13 @@ dialog::backdrop {
   max-height: 12rem;
   overflow: auto;
   padding-left: var(--space-4);
+}
+
+@media (min-width: 48rem) {
+  .app-shell {
+    border-left: 1px solid var(--color-line);
+    border-right: 1px solid var(--color-line);
+  }
 }
 
 @media (max-width: 40rem) {
