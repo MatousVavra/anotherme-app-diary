@@ -227,6 +227,7 @@ async def test_static_ui_shell_has_extraction_handoff_and_audio(tmp_path: Path) 
         ) as client:
             page = await client.get("/")
             script = await client.get("/app.js")
+            dates = await client.get("/dates.js")
             ui_config = await client.get("/api/v1/ui/config")
     await database.close()
 
@@ -235,6 +236,9 @@ async def test_static_ui_shell_has_extraction_handoff_and_audio(tmp_path: Path) 
         'id="record-button"',
         'id="compose-form"',
         'id="note-text"',
+        'id="date-previous"',
+        'id="date-next"',
+        'id="entry-date-label"',
         'id="tab-summary"',
         'id="extraction-list"',
         'id="extract-entry"',
@@ -243,4 +247,5 @@ async def test_static_ui_shell_has_extraction_handoff_and_audio(tmp_path: Path) 
     ):
         assert marker in page.text, marker
     assert script.status_code == 200 and "textContent" in script.text
+    assert dates.status_code == 200 and "shiftBacklogDate" in dates.text
     assert ui_config.json()["views"] == ["entries", "private"]

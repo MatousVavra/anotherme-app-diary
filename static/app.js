@@ -1,6 +1,14 @@
 /* AnotherMe Diary shell. All untrusted text is rendered with textContent, never innerHTML. */
 "use strict";
 
+import {
+  formatEntryDate,
+  localDayKey,
+  pad,
+  shiftBacklogDate,
+  todayIso,
+} from "./dates.js";
+
 const state = {
   view: "entries",
   query: "",
@@ -88,28 +96,6 @@ function setEntryStatus(message) {
   byId("entry-status").textContent = message || "";
 }
 
-function pad(value) {
-  return String(value).padStart(2, "0");
-}
-
-function todayIso() {
-  const now = new Date();
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
-
-function localDayKey(date) {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-function formatEntryDate(isoDate) {
-  const [year, month, day] = isoDate.split("-").map(Number);
-  return new Date(year, month - 1, day).toLocaleDateString([], {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
-}
-
 function browserTimezone() {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -166,16 +152,28 @@ async function refreshHabit() {
 function updateDateChip() {
   const button = byId("entry-date");
   const label = byId("entry-date-label");
-  if (state.selectedDate) {
-    const formatted = formatEntryDate(state.selectedDate);
-    label.textContent = formatted;
-    button.classList.add("is-active");
-    button.setAttribute("aria-label", `Entry date: ${formatted}. Change backdate date.`);
-  } else {
-    label.textContent = "Today";
-    button.classList.remove("is-active");
-    button.setAttribute("aria-label", "Entry date: Today. Backdate entry.");
+  const nextLabel = state.selectedDate ? formatEntryDate(state.selectedDate) : "Today";
+  if (label.textContent !== nextLabel) {
+    label.textContent = nextLabel;
+    label.classList.remove("is-entering");
+    void label.offsetWidth;
+    label.classList.add("is-entering");
   }
+  button.classList.toggle("is-active", Boolean(state.selectedDate));
+  button.classList.toggle("is-backlog", Boolean(state.selectedDate));
+  byId("date-next").disabled = !state.selectedDate;
+  button.setAttribute(
+    "aria-label",
+    state.selectedDate
+      ? `Entry date: ${nextLabel}. Change date for a backlog entry.`
+      : "Entry date: Today. Change date for a backlog entry.",
+  );
+}
+
+function stepSelectedDate(delta) {
+  state.selectedDate = shiftBacklogDate(state.selectedDate, delta);
+  updateDateChip();
+  closeDateEditor(false);
 }
 
 function closeDateEditor(returnFocus) {
@@ -1165,6 +1163,9 @@ byId("new-private").addEventListener("change", () => {
   state.newPrivate = byId("new-private").checked;
   updatePrivateBanner();
 });
+
+byId("date-previous").addEventListener("click", () => stepSelectedDate(-1));
+byId("date-next").addEventListener("click", () => stepSelectedDate(1));
 
 byId("entry-date").addEventListener("click", () => {
   const editor = byId("date-editor");

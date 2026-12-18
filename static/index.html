@@ -2,7 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#000" />
     <title>AnotherMe Diary</title>
     <link rel="stylesheet" href="app.css" />
   </head>
@@ -61,15 +65,40 @@
           </p>
 
           <div class="date-row">
-            <button
-              type="button"
-              id="entry-date"
-              class="date-chip"
-              aria-expanded="false"
-              aria-controls="date-editor"
-            >
-              <span id="entry-date-label">Today</span>
-            </button>
+            <div class="date-stepper" role="group" aria-label="Entry date">
+              <button
+                type="button"
+                id="date-previous"
+                class="date-step"
+                aria-label="Previous day"
+                title="Previous day"
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+                  <path d="M14.5 6.5 9 12l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                id="entry-date"
+                class="date-chip"
+                aria-expanded="false"
+                aria-controls="date-editor"
+              >
+                <span id="entry-date-label" class="date-chip__label">Today</span>
+              </button>
+              <button
+                type="button"
+                id="date-next"
+                class="date-step"
+                aria-label="Next day"
+                title="Next day"
+                disabled
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+                  <path d="M9.5 6.5 15 12l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
             <div id="date-editor" class="date-editor" hidden>
               <label class="visually-hidden" for="record-date">Backdate entry</label>
               <input id="record-date" type="date" />
@@ -271,6 +300,6 @@
       </form>
     </dialog>
 
-    <script src="app.js" defer></script>
+    <script type="module" src="app.js"></script>
   </body>
 </html>

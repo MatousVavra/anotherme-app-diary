@@ -83,12 +83,14 @@ The web shell is served same-origin behind Core's authenticated proxy. Core requ
 
 The main screen is voice-first capture (2026-12-17 redesign):
 
-- Big mic button: hold to record / release to stop, or tap to start and tap again to stop
+- Date stepper: `‹ Today ›` steps one local day back for a backlog entry and forward again;
+  the centre chip also opens a date picker. Choosing a past date backdates the next entry,
+  then resets to Today.
+- Big mic button: its mic glyph morphs into a stop square with a soft recording ring while
+  recording. Hold to record / release to stop, or tap to start and tap again to stop
   (keyboard Enter/Space toggles). Recorded audio uploads through the existing multipart entry
   endpoint; transcription still requires the explicit "Queue transcription" action in the entry
   sheet.
-- Date chip: shows Today and is muted until clicked; choosing a past date backdates the next
-  entry, then resets to Today.
 - Bottom composer: `+` picks files/pictures, the text field accepts a written note, Send creates
   the entry. Only one audio file is currently accepted by the backend; other attachments show a
   clear not-supported message.
